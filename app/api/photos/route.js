@@ -1,10 +1,21 @@
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
+import { authOptions } from '../../../lib/auth'
 import dbConnect from '../../../lib/dbConnect'
-import Photo from '../../../models/Photo'
+import Photo from '../../../lib/photo'
 
 export async function GET(request) {
   try {
+    // Protect API - only admin can access photos
+    const session = await getServerSession(authOptions)
+    
+    if (!session || session.user?.role !== 'admin') {
+      return NextResponse.json(
+        { success: false, message: 'Unauthorized. Admin access required.' },
+        { status: 403 }
+      )
+    }
+
     await dbConnect()
 
     const { searchParams } = new URL(request.url)
@@ -14,48 +25,63 @@ export async function GET(request) {
     const search = searchParams.get('search')
     const featured = searchParams.get('featured')
 
-    let query = { status: 'active', isPublic: true }
+    const result = await Photo.find({
+      limit,
+      skip,
+      category,
+      search,
+      featured,
+      status: 'active',
+      isPublic: true,
+    })
 
-    // Add category filter
-    if (category && category !== 'all') {
-      query.tags = { $in: [category] }
-    }
-
-    // Add search filter
-    if (search) {
-      const searchRegex = new RegExp(search, 'i')
-      query.$or = [
-        { title: searchRegex },
-        { description: searchRegex },
-        { tags: { $in: [searchRegex] } },
-        { location: searchRegex }
-      ]
-    }
-
-    // Add featured filter
-    if (featured === 'true') {
-      query.isFeatured = true
-    }
-
-    const photos = await Photo.find(query)
-      .sort({ dateUploaded: -1 })
-      .skip(skip)
-      .limit(limit)
-      .populate('uploadedBy', 'username avatar')
-      .lean()
-
-    // Get total count for pagination
-    const total = await Photo.countDocuments(query)
+    // Transform data to match frontend expectations
+    const photos = result.photos.map(photo => ({
+      id: photo.id,
+      title: photo.title,
+      description: photo.description,
+      imageUrl: photo.image_url,
+      publicId: photo.public_id,
+      thumbnailUrl: photo.thumbnail_url,
+      tags: photo.tags || [],
+      location: photo.location,
+      camera: {
+        make: photo.camera_make,
+        model: photo.camera_model,
+        lens: photo.camera_lens,
+        settings: {
+          aperture: photo.camera_aperture,
+          shutter: photo.camera_shutter,
+          iso: photo.camera_iso,
+          focalLength: photo.camera_focal_length,
+        },
+      },
+      dimensions: {
+        width: photo.dimensions_width,
+        height: photo.dimensions_height,
+      },
+      fileSize: photo.file_size,
+      format: photo.format,
+      uploadedBy: {
+        id: photo.uploaded_by,
+        username: photo.uploaded_by_username,
+        avatar: photo.uploaded_by_avatar,
+      },
+      isPublic: photo.is_public,
+      isFeatured: photo.is_featured,
+      views: photo.views,
+      likes: photo.likes,
+      downloadCount: photo.download_count,
+      dateOriginal: photo.date_original,
+      dateUploaded: photo.date_uploaded,
+      lastModified: photo.last_modified,
+      status: photo.status,
+    }))
 
     return NextResponse.json({
       success: true,
       data: photos,
-      pagination: {
-        total,
-        limit,
-        skip,
-        hasMore: skip + limit < total
-      }
+      pagination: result,
     })
   } catch (error) {
     console.error('Get photos error:', error)
@@ -68,12 +94,13 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
-    const session = await getServerSession()
+    const session = await getServerSession(authOptions)
     
-    if (!session) {
+    // Only admin users can upload photos
+    if (!session || session.user?.role !== 'admin') {
       return NextResponse.json(
-        { success: false, message: 'Authentication required' },
-        { status: 401 }
+        { success: false, message: 'Unauthorized. Admin access required.' },
+        { status: 403 }
       )
     }
 
@@ -91,7 +118,8 @@ export async function POST(request) {
       dateOriginal,
       dimensions,
       fileSize,
-      format
+      format,
+      camera,
     } = body
 
     // Validate required fields
@@ -115,35 +143,40 @@ export async function POST(request) {
       dimensions: dimensions || {},
       fileSize: fileSize || 0,
       format: format || '',
-      uploadedBy: session.user.id,
-      isPublic: true,
-      status: 'active'
+      camera: camera || {},
+      uploadedBy: parseInt(session.user.id),
     }
 
-    const photo = new Photo(photoData)
-    await photo.save()
+    const photo = await Photo.create(photoData)
 
-    // Populate uploadedBy for response
-    await photo.populate('uploadedBy', 'username avatar')
+    // Transform response
+    const photoResponse = {
+      id: photo.id,
+      title: photo.title,
+      description: photo.description,
+      imageUrl: photo.image_url,
+      publicId: photo.public_id,
+      thumbnailUrl: photo.thumbnail_url,
+      tags: photo.tags || [],
+      location: photo.location,
+      uploadedBy: {
+        id: photo.uploaded_by,
+        username: photo.uploaded_by_username,
+        avatar: photo.uploaded_by_avatar,
+      },
+      dateUploaded: photo.date_uploaded,
+    }
 
     return NextResponse.json({
       success: true,
       message: 'Photo uploaded successfully',
-      data: photo
+      data: photoResponse,
     }, { status: 201 })
   } catch (error) {
     console.error('Upload photo error:', error)
 
-    if (error.name === 'ValidationError') {
-      const validationErrors = Object.values(error.errors).map(err => err.message)
-      return NextResponse.json(
-        { success: false, message: 'Validation error', errors: validationErrors },
-        { status: 400 }
-      )
-    }
-
     return NextResponse.json(
-      { success: false, message: 'Failed to save photo' },
+      { success: false, message: error.message || 'Failed to save photo' },
       { status: 500 }
     )
   }

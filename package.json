@@ -9,33 +9,39 @@
     "lint": "next lint",
     "create-admin": "node scripts/create-admin.mjs"
   },
-  "keywords": ["gallery", "nextjs", "photography", "cloudinary"],
-  "author": "Felix",
-  "license": "MIT",
-  "description": "A modern, animated photo gallery built with Next.js 15, featuring responsive design and beautiful animations"
-}
+  "dependencies": {
+    "@tailwindcss/forms": "^0.5.7",
+    "@tailwindcss/typography": "^0.5.10",
+    "autoprefixer": "^10.4.16",
     "axios": "^1.12.2",
     "bcryptjs": "^3.0.2",
-    "cloudinary": "^2.7.0",
-    "framer-motion": "^12.23.22",
-    "lucide-react": "^0.545.0",
-    "mongoose": "^8.19.1",
+    "browser-image-compression": "^2.0.2",
+    "cloudinary": "^2.8.0",
+    "dotenv": "^17.2.3",
+    "emoji-picker-react": "^4.15.1",
+    "framer-motion": "^10.16.4",
+    "lucide-react": "^0.294.0",
     "next": "^15.5.4",
     "next-auth": "^4.24.11",
     "next-cloudinary": "^6.16.0",
-    "nodemailer": "^7.0.9",
+    "nodemailer": "^6.10.1",
+    "pg": "^8.16.3",
+    "postcss": "^8.4.31",
+    "postcss-nesting": "^12.0.2",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "react-type-animation": "^3.2.0",
+    "sharp": "^0.34.5",
+    "tailwindcss": "^3.4.0"
   },
   "devDependencies": {
-    "@types/node": "^24.7.0",
-    "@types/react": "^19.2.2",
-    "@types/react-dom": "^19.2.1",
-    "autoprefixer": "^10.4.21",
-    "eslint": "^9.37.0",
-    "eslint-config-next": "^15.5.4",
-    "postcss": "^8.5.6",
-    "tailwindcss": "^4.1.14",
-    "typescript": "^5.9.3"
+    "@types/node": "^20.10.5",
+    "@types/pg": "^8.10.9",
+    "@types/react": "^18.2.41",
+    "@types/react-dom": "^18.2.17",
+    "eslint": "^8.55.0",
+    "eslint-config-next": "14.0.4",
+    "tailwindcss-animate": "^1.0.7",
+    "typescript": "^5.3.3"
   }
 }

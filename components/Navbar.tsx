@@ -1,9 +1,10 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useSession, signOut } from 'next-auth/react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { usePathname } from 'next/navigation'
 import { 
   Menu, 
@@ -15,14 +16,18 @@ import {
   Home,
   Search,
   Heart,
-  Settings
+  Settings,
+  ChevronDown,
+  UserCircle
 } from 'lucide-react'
 
 const Navbar = () => {
   const [isOpen, setIsOpen] = useState(false)
+  const [isProfileDropdownOpen, setIsProfileDropdownOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const { data: session } = useSession()
   const pathname = usePathname()
+  const dropdownRef = useRef<HTMLDivElement>(null)
 
   // Handle scroll effect
   useEffect(() => {
@@ -38,14 +43,32 @@ const Navbar = () => {
     setIsOpen(false)
   }, [pathname])
 
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsProfileDropdownOpen(false)
+      }
+    }
+
+    if (isProfileDropdownOpen) {
+      document.addEventListener('mousedown', handleClickOutside)
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+    }
+  }, [isProfileDropdownOpen])
+
+  // Navigation items (Admin removed - only accessible via direct URL)
   const navItems = [
-    { name: 'Gallery', href: '/', icon: Home },
+    { name: 'Home', href: '/', icon: Home },
+    { name: 'Categories', href: '/categories', icon: Search },
     { name: 'Upload', href: '/upload', icon: Upload },
-    { name: 'Search', href: '/search', icon: Search },
-    { name: 'Favorites', href: '/favorites', icon: Heart },
   ]
 
   const handleSignOut = async () => {
+    setIsProfileDropdownOpen(false)
     await signOut({ callbackUrl: '/login' })
   }
 
@@ -63,18 +86,29 @@ const Navbar = () => {
         <nav className="container mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
             {/* Logo */}
-            <Link href="/" className="flex items-center space-x-2 group">
+            <Link href="/" prefetch={true} className="flex items-center space-x-3 group">
               <motion.div
-                whileHover={{ rotate: 360 }}
+                whileHover={{ rotate: 360, scale: 1.05 }}
                 transition={{ duration: 0.6 }}
                 className="relative"
               >
-                <Camera className="w-8 h-8 text-primary-400 group-hover:text-primary-300 transition-colors duration-300" />
+                {/* Logo Image */}
+                <div className="relative w-12 h-12 md:w-14 md:h-14 flex items-center justify-center">
+                  <Image
+                    src="/images/Mng's Ai Gallary.png"
+                    alt="Mng's AI Gallery Logo"
+                    width={56}
+                    height={56}
+                    className="object-contain"
+                    priority
+                    unoptimized
+                  />
+                </div>
                 <div className="absolute -inset-1 bg-gradient-to-r from-primary-500/20 to-accent-500/20 rounded-full blur group-hover:blur-md transition-all duration-300 opacity-0 group-hover:opacity-100" />
               </motion.div>
               <div>
                 <h1 className="text-xl md:text-2xl font-display font-bold text-gradient">
-                  Felix Gallery
+                  Mng's AI Gallery
                 </h1>
                 <p className="text-xs text-white/60 font-light">Life in Pictures</p>
               </div>
@@ -90,6 +124,7 @@ const Navbar = () => {
                   <Link
                     key={item.name}
                     href={item.href}
+                    prefetch={true}
                     className={`nav-link flex items-center space-x-2 ${
                       isActive ? 'text-white after:w-full' : ''
                     }`}
@@ -100,22 +135,114 @@ const Navbar = () => {
                 )
               })}
 
-              {/* User Menu */}
+              {/* User Profile Dropdown */}
               {session ? (
-                <div className="flex items-center space-x-4">
-                  <div className="hidden lg:flex items-center space-x-2 text-white/80">
-                    <div className="w-8 h-8 rounded-full bg-gradient-to-r from-primary-500 to-accent-500 flex items-center justify-center">
-                      <User className="w-4 h-4" />
-                    </div>
-                    <span className="text-sm font-medium">{session.user.username}</span>
-                  </div>
-                  <button
-                    onClick={handleSignOut}
-                    className="btn-ghost flex items-center space-x-2 !px-4 !py-2"
+                <div className="relative" ref={dropdownRef}>
+                  <motion.button
+                    onClick={() => setIsProfileDropdownOpen(!isProfileDropdownOpen)}
+                    whileHover={{ scale: 1.05 }}
+                    whileTap={{ scale: 0.95 }}
+                    className="flex items-center space-x-2 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-sm border border-white/20 transition-all duration-200"
                   >
-                    <LogOut className="w-4 h-4" />
-                    <span className="hidden lg:inline">Sign Out</span>
-                  </button>
+                    {session.user?.avatar ? (
+                      <div className="relative w-8 h-8 rounded-full overflow-hidden ring-2 ring-white/20">
+                        <Image
+                          src={session.user.avatar}
+                          alt={session.user.nickname || session.user.username || 'User'}
+                          width={32}
+                          height={32}
+                          className="object-cover w-full h-full"
+                          unoptimized
+                        />
+                      </div>
+                    ) : (
+                      <div className="w-8 h-8 rounded-full bg-gradient-to-r from-primary-500 to-accent-500 flex items-center justify-center ring-2 ring-white/20">
+                        <User className="w-4 h-4 text-white" />
+                      </div>
+                    )}
+                    <span className="text-sm font-medium text-white hidden lg:inline">
+                      {session.user?.nickname || session.user.username}
+                    </span>
+                    <ChevronDown 
+                      className={`w-4 h-4 text-white transition-transform duration-200 ${
+                        isProfileDropdownOpen ? 'rotate-180' : ''
+                      }`} 
+                    />
+                  </motion.button>
+
+                  {/* Dropdown Menu */}
+                  <AnimatePresence>
+                    {isProfileDropdownOpen && (
+                      <motion.div
+                        initial={{ opacity: 0, y: -10, scale: 0.95 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                        transition={{ duration: 0.2 }}
+                        className="absolute right-0 mt-2 w-56 bg-white/10 backdrop-blur-xl rounded-xl border border-white/20 shadow-2xl overflow-hidden"
+                      >
+                        {/* User Info */}
+                        <div className="p-4 border-b border-white/10">
+                          <div className="flex items-center space-x-3">
+                            {session.user?.avatar ? (
+                              <div className="relative w-10 h-10 rounded-full overflow-hidden ring-2 ring-white/20">
+                                <Image
+                                  src={session.user.avatar}
+                                  alt={session.user.nickname || session.user.username || 'User'}
+                                  width={40}
+                                  height={40}
+                                  className="object-cover w-full h-full"
+                                  unoptimized
+                                />
+                              </div>
+                            ) : (
+                              <div className="w-10 h-10 rounded-full bg-gradient-to-r from-primary-500 to-accent-500 flex items-center justify-center ring-2 ring-white/20">
+                                <User className="w-5 h-5 text-white" />
+                              </div>
+                            )}
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-semibold text-white truncate">
+                                {session.user?.nickname || session.user.username}
+                              </p>
+                              <p className="text-xs text-white/60 truncate">
+                                {session.user.email}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Menu Items */}
+                        <div className="py-2">
+                          <Link
+                            href="/profile"
+                            onClick={() => setIsProfileDropdownOpen(false)}
+                            className="flex items-center space-x-3 px-4 py-2 text-white/80 hover:bg-white/10 hover:text-white transition-all duration-200"
+                          >
+                            <UserCircle className="w-4 h-4" />
+                            <span className="text-sm font-medium">My Profile</span>
+                          </Link>
+                          <Link
+                            href="/admin"
+                            onClick={() => setIsProfileDropdownOpen(false)}
+                            className="flex items-center space-x-3 px-4 py-2 text-white/80 hover:bg-white/10 hover:text-white transition-all duration-200"
+                          >
+                            <Settings className="w-4 h-4" />
+                            <span className="text-sm font-medium">Admin Dashboard</span>
+                          </Link>
+                        </div>
+
+                        {/* Sign Out */}
+                        <div className="border-t border-white/10 p-2">
+                          <button
+                            onClick={handleSignOut}
+                            className="w-full flex items-center space-x-3 px-4 py-2 text-red-300 hover:bg-red-500/20 rounded-lg transition-all duration-200"
+                          >
+                            <LogOut className="w-4 h-4" />
+                            <span className="text-sm font-medium">Sign Out</span>
+                          </button>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               ) : (
                 <Link href="/login" className="btn-primary">
@@ -184,10 +311,19 @@ const Navbar = () => {
                 {/* Header */}
                 <div className="p-6 border-b border-white/20">
                   <div className="flex items-center space-x-3">
-                    <Camera className="w-8 h-8 text-primary-300" />
+                    <div className="relative w-10 h-10 flex items-center justify-center">
+                      <Image
+                        src="/images/Mng's Ai Gallary.png"
+                        alt="Mng's AI Gallery Logo"
+                        width={40}
+                        height={40}
+                        className="object-contain"
+                        unoptimized
+                      />
+                    </div>
                     <div>
                       <h2 className="text-xl font-display font-bold text-white">
-                        Felix Gallery
+                        Mng's AI Gallery
                       </h2>
                       <p className="text-sm text-white/60">Life in Pictures</p>
                     </div>
@@ -198,11 +334,26 @@ const Navbar = () => {
                 {session && (
                   <div className="p-6 border-b border-white/10">
                     <div className="flex items-center space-x-3">
-                      <div className="w-12 h-12 rounded-full bg-gradient-to-r from-primary-400 to-accent-400 flex items-center justify-center">
-                        <User className="w-6 h-6 text-white" />
-                      </div>
+                      {session.user?.avatar ? (
+                        <div className="relative w-12 h-12 rounded-full overflow-hidden ring-2 ring-white/20">
+                          <Image
+                            src={session.user.avatar}
+                            alt={session.user.nickname || session.user.username || 'User'}
+                            width={48}
+                            height={48}
+                            className="object-cover w-full h-full"
+                            unoptimized
+                          />
+                        </div>
+                      ) : (
+                        <div className="w-12 h-12 rounded-full bg-gradient-to-r from-primary-400 to-accent-400 flex items-center justify-center">
+                          <User className="w-6 h-6 text-white" />
+                        </div>
+                      )}
                       <div>
-                        <h3 className="font-semibold text-white">{session.user.username}</h3>
+                        <h3 className="font-semibold text-white">
+                          {session.user?.nickname || session.user.username}
+                        </h3>
                         <p className="text-sm text-white/60">{session.user.email}</p>
                       </div>
                     </div>
@@ -241,15 +392,22 @@ const Navbar = () => {
                 </nav>
 
                 {/* Bottom Actions */}
-                <div className="p-6 border-t border-white/10">
+                <div className="p-6 border-t border-white/10 space-y-2">
                   {session ? (
-                    <div className="space-y-3">
+                    <>
                       <Link
-                        href="/settings"
+                        href="/profile"
+                        className="flex items-center space-x-3 p-3 rounded-xl text-white/80 hover:bg-white/10 hover:text-white transition-all duration-200"
+                      >
+                        <UserCircle className="w-5 h-5" />
+                        <span className="font-medium">My Profile</span>
+                      </Link>
+                      <Link
+                        href="/admin"
                         className="flex items-center space-x-3 p-3 rounded-xl text-white/80 hover:bg-white/10 hover:text-white transition-all duration-200"
                       >
                         <Settings className="w-5 h-5" />
-                        <span className="font-medium">Settings</span>
+                        <span className="font-medium">Admin Dashboard</span>
                       </Link>
                       <button
                         onClick={handleSignOut}
@@ -258,7 +416,7 @@ const Navbar = () => {
                         <LogOut className="w-5 h-5" />
                         <span className="font-medium">Sign Out</span>
                       </button>
-                    </div>
+                    </>
                   ) : (
                     <Link
                       href="/login"

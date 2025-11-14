@@ -142,7 +142,7 @@ const GalleryContent = () => {
         className="text-center mb-12"
       >
         <h2 className="text-3xl md:text-4xl font-display font-bold text-white mb-4">
-          Photo <span className="text-gradient">Gallery</span>
+          Photo <span className="text-gradient animate-text-glow">Gallery</span>
         </h2>
         <p className="text-white/70 max-w-2xl mx-auto">
           Explore a curated collection of stunning photographs capturing life's most beautiful moments

@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 import dbConnect from '../../../lib/dbConnect'
-import User from '../../../models/User'
+import User from '../../../lib/user'
 import transporter, { getPasswordResetEmailTemplate } from '../../../lib/mailer'
+import crypto from 'crypto'
 
 export async function POST(request) {
   try {
@@ -17,7 +18,7 @@ export async function POST(request) {
     await dbConnect()
 
     // Find user by email
-    const user = await User.findOne({ email: email.toLowerCase() })
+    const user = await User.findByEmail(email.toLowerCase())
     
     if (!user) {
       // Don't reveal if email exists or not for security
@@ -28,8 +29,15 @@ export async function POST(request) {
     }
 
     // Generate reset token
-    const resetToken = user.generatePasswordResetToken()
-    await user.save()
+    const resetToken = User.generateResetToken()
+    const hashedToken = crypto.createHash('sha256').update(resetToken).digest('hex')
+    const expireTime = new Date(Date.now() + 10 * 60 * 1000) // 10 minutes
+
+    // Update user with reset token
+    await User.update(user.id, {
+      resetPasswordToken: hashedToken,
+      resetPasswordExpire: expireTime,
+    })
 
     // Create reset link
     const resetLink = `${process.env.NEXT_PUBLIC_BASE_URL}/reset/${resetToken}`
@@ -40,7 +48,7 @@ export async function POST(request) {
     await transporter.sendMail({
       from: process.env.EMAIL_FROM,
       to: user.email,
-      subject: 'Password Reset - Felix Life Gallery',
+      subject: 'Password Reset - Mng\'s AI Gallery',
       html: emailTemplate.html,
       text: emailTemplate.text,
     })

@@ -16,9 +16,9 @@ const Footer = () => {
 
   const quickLinks = [
     { name: 'About', href: '/about' },
-    { name: 'Privacy', href: '/privacy' },
-    { name: 'Terms', href: '/terms' },
-    { name: 'Contact', href: '/contact' },
+    { name: 'Categories', href: '/categories' },
+    { name: 'Upload', href: '/upload' },
+    { name: 'Login', href: '/login' },
   ]
 
   return (
@@ -112,30 +112,18 @@ const Footer = () => {
             </ul>
           </motion.div>
 
-          {/* Newsletter */}
+            {/* Contact Info */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.4 }}
             viewport={{ once: true }}
           >
-            <h4 className="text-lg font-semibold text-white mb-4">Stay Updated</h4>
-            <p className="text-white/70 text-sm mb-4">
-              Get notified about new photos and gallery updates.
-            </p>
-            <div className="flex space-x-2">
-              <input
-                type="email"
-                placeholder="Enter your email"
-                className="flex-1 px-3 py-2 rounded-lg bg-white/10 backdrop-blur-sm border border-white/20 text-white placeholder-white/50 text-sm focus:outline-none focus:border-primary-500 transition-colors duration-300"
-              />
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded-lg transition-colors duration-300"
-              >
-                Join
-              </motion.button>
+            <h4 className="text-lg font-semibold text-white mb-4">Quick Contacts</h4>
+            <div className="space-y-2 text-white/80 text-sm">
+              <a href="mailto:fmngolaonyango@gmail.com" className="hover:text-white transition-colors">Email: fmngolaonyango@gmail.com</a>
+              <a href="tel:0115138594" className="block hover:text-white transition-colors">Phone: 0115138594</a>
+              <p>Founder: <span className="text-white">Felix Mngola Onyango</span></p>
             </div>
           </motion.div>
         </div>
@@ -146,7 +134,7 @@ const Footer = () => {
           whileInView={{ opacity: 1 }}
           transition={{ duration: 0.6, delay: 0.6 }}
           viewport={{ once: true }}
-          className="border-t border-white/10 mt-12 pt-8 flex flex-col md:flex-row items-center justify-between text-sm text-white/60"
+          className="border-t border-white/10 mt-12 pt-8 flex flex-col md:flex-row items-center justify-center text-center gap-2 md:gap-4 text-sm text-white/60"
         >
           <div className="flex items-center space-x-2 mb-4 md:mb-0">
             <span>© {currentYear} Felix Gallery. All rights reserved.</span>

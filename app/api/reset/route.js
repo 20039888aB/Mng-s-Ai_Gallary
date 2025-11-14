@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import dbConnect from '../../../lib/dbConnect'
-import User from '../../../models/User'
+import User from '../../../lib/user'
 
 export async function POST(request) {
   try {
@@ -33,11 +33,11 @@ export async function POST(request) {
     }
 
     // Update password and clear reset token
-    user.password = password // Will be hashed by pre-save middleware
-    user.resetPasswordToken = undefined
-    user.resetPasswordExpire = undefined
-    
-    await user.save()
+    await User.update(user.id, {
+      password,
+      resetPasswordToken: null,
+      resetPasswordExpire: null,
+    })
 
     return NextResponse.json({
       success: true,

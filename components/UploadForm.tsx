@@ -1,11 +1,11 @@
 'use client'
 
-import { useState, useCallback, useRef } from 'react'
+import { useState, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
-import { CldUploadWidget } from 'next-cloudinary'
 import Image from 'next/image'
+import imageCompression from 'browser-image-compression'
 import { 
   Upload, 
   Camera, 
@@ -16,20 +16,17 @@ import {
   FileImage,
   CheckCircle,
   AlertCircle,
-  Loader2
+  Loader2,
+  ImageIcon,
+  FileText
 } from 'lucide-react'
-import axios from 'axios'
 
 interface UploadedImage {
-  public_id: string
-  secure_url: string
-  width: number
-  height: number
-  format: string
-  bytes: number
-  created_at: string
-  resource_type: string
-  display_name: string
+  file: File
+  preview: string
+  name: string
+  size: number
+  type: string
 }
 
 interface PhotoData {
@@ -38,15 +35,6 @@ interface PhotoData {
   location: string
   tags: string[]
   dateOriginal: string
-  imageUrl: string
-  publicId: string
-  thumbnailUrl: string
-  dimensions: {
-    width: number
-    height: number
-  }
-  fileSize: number
-  format: string
 }
 
 const UploadForm = () => {
@@ -60,54 +48,94 @@ const UploadForm = () => {
     location: '',
     tags: [],
     dateOriginal: '',
-    imageUrl: '',
-    publicId: '',
-    thumbnailUrl: '',
-    dimensions: { width: 0, height: 0 },
-    fileSize: 0,
-    format: ''
   })
   const [tagInput, setTagInput] = useState('')
   const [uploading, setUploading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [uploadProgress, setUploadProgress] = useState(0)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  // Handle successful upload to Cloudinary
-  const handleUploadSuccess = useCallback((result: any) => {
-    if (result.event === 'success') {
-      const imageData: UploadedImage = result.info
-      setUploadedImages(prev => [...prev, imageData])
+  // Handle file selection with compression
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files
+    if (!files || files.length === 0) return
+
+    setUploading(true)
+    setError('')
+
+    try {
+      const newImages: UploadedImage[] = []
+      
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i]
+        if (!file.type.startsWith('image/')) continue
+
+        let processedFile = file
+        let preview = URL.createObjectURL(file)
+
+        // Compress image if it's large (over 1MB)
+        const maxSizeBeforeCompression = 1 * 1024 * 1024 // 1MB
+        if (file.size > maxSizeBeforeCompression) {
+          try {
+            const options = {
+              maxSizeMB: 2, // Maximum file size in MB
+              maxWidthOrHeight: 1920, // Maximum width or height
+              useWebWorker: true,
+              fileType: file.type,
+            }
+
+            processedFile = await imageCompression(file, options)
+            preview = URL.createObjectURL(processedFile)
+            
+            console.log(`📦 Compressed: ${(file.size / 1024 / 1024).toFixed(2)}MB → ${(processedFile.size / 1024 / 1024).toFixed(2)}MB`)
+          } catch (compressionError) {
+            console.warn('Compression failed, using original:', compressionError)
+            // Use original file if compression fails
+          }
+        }
+
+        newImages.push({
+          file: processedFile,
+          preview,
+          name: file.name,
+          size: processedFile.size,
+          type: processedFile.type,
+        })
+      }
+
+      setUploadedImages(prev => [...prev, ...newImages])
       
       // Set form data for the first image
-      if (uploadedImages.length === 0) {
+      if (uploadedImages.length === 0 && newImages.length > 0) {
+        const firstImage = newImages[0]
+        const imageName = firstImage.name.replace(/\.[^/.]+$/, '') // Remove extension
         setFormData(prev => ({
           ...prev,
-          imageUrl: imageData.secure_url,
-          publicId: imageData.public_id,
-          thumbnailUrl: imageData.secure_url.replace('/upload/', '/upload/w_400,h_300,c_fill/'),
-          dimensions: {
-            width: imageData.width,
-            height: imageData.height
-          },
-          fileSize: imageData.bytes,
-          format: imageData.format,
-          title: imageData.display_name || 'Untitled Photo'
+          title: imageName || 'Untitled Photo'
         }))
       }
-      
-      setError('')
-      setSuccess('Image uploaded successfully!')
+    } catch (error: any) {
+      console.error('File processing error:', error)
+      setError('Failed to process images. Please try again.')
+    } finally {
+      setUploading(false)
     }
-  }, [uploadedImages.length])
+  }
 
-  // Handle upload error
-  const handleUploadError = useCallback((error: any) => {
-    console.error('Upload error:', error)
-    setError('Upload failed. Please try again.')
-    setSuccess('')
-  }, [])
+  // Remove uploaded image
+  const removeImage = (index: number) => {
+    setUploadedImages(prev => {
+      const newImages = prev.filter((_, i) => i !== index)
+      if (currentImageIndex >= newImages.length && newImages.length > 0) {
+        setCurrentImageIndex(newImages.length - 1)
+      } else if (newImages.length === 0) {
+        setCurrentImageIndex(0)
+      }
+      return newImages
+    })
+  }
 
   // Handle form field changes
   const handleInputChange = (field: string, value: string) => {
@@ -140,29 +168,74 @@ const UploadForm = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     
-    if (!formData.imageUrl || !formData.title.trim()) {
-      setError('Please upload an image and provide a title')
+    if (uploadedImages.length === 0) {
+      setError('Please upload at least one image')
+      return
+    }
+
+    if (!formData.title.trim()) {
+      setError('Please provide a title for your photo')
       return
     }
 
     setSaving(true)
     setError('')
+    setUploadProgress(0)
 
     try {
-      const response = await axios.post('/api/photos', {
-        ...formData,
-        uploadedBy: session?.user?.id
-      })
+      // Upload each image
+      for (let i = 0; i < uploadedImages.length; i++) {
+        const image = uploadedImages[i]
+        setUploadProgress(((i + 1) / uploadedImages.length) * 100)
 
-      if (response.data.success) {
-        setSuccess('Photo saved successfully!')
-        setTimeout(() => {
-          router.push('/')
-        }, 1500)
+        // Create FormData for upload
+        const uploadFormData = new FormData()
+        uploadFormData.append('file', image.file)
+        uploadFormData.append('title', i === 0 ? formData.title : `${formData.title} (${i + 1})`)
+        uploadFormData.append('description', formData.description || '')
+        uploadFormData.append('location', formData.location || '')
+        uploadFormData.append('tags', JSON.stringify(formData.tags))
+        uploadFormData.append('dateOriginal', formData.dateOriginal || '')
+
+        // Get image dimensions
+        const img = new window.Image()
+        const dimensions = await new Promise<{ width: number; height: number }>((resolve) => {
+          img.onload = () => {
+            resolve({ width: img.width, height: img.height })
+          }
+          img.src = image.preview
+        })
+
+        uploadFormData.append('dimensions', JSON.stringify(dimensions))
+        uploadFormData.append('fileSize', image.size.toString())
+        uploadFormData.append('format', image.type.split('/')[1] || 'jpeg')
+
+        // Upload to server
+        const uploadResponse = await fetch('/api/upload', {
+          method: 'POST',
+          body: uploadFormData,
+        })
+
+        if (!uploadResponse.ok) {
+          const errorData = await uploadResponse.json()
+          throw new Error(errorData.message || `Failed to upload image ${i + 1}`)
+        }
+
+        const uploadData = await uploadResponse.json()
+        if (!uploadData.success) {
+          throw new Error(uploadData.message || `Failed to upload image ${i + 1}`)
+        }
       }
+
+      setSuccess(`Successfully uploaded ${uploadedImages.length} photo(s)!`)
+      setTimeout(() => {
+        router.push('/')
+        router.refresh()
+      }, 2000)
     } catch (error: any) {
-      console.error('Save error:', error)
-      setError(error.response?.data?.message || 'Failed to save photo')
+      console.error('Upload error:', error)
+      setError(error.message || 'Failed to upload photos. Please try again.')
+      setUploadProgress(0)
     } finally {
       setSaving(false)
     }
@@ -170,21 +243,7 @@ const UploadForm = () => {
 
   // Select different uploaded image
   const selectImage = (imageIndex: number) => {
-    const selectedImage = uploadedImages[imageIndex]
     setCurrentImageIndex(imageIndex)
-    setFormData(prev => ({
-      ...prev,
-      imageUrl: selectedImage.secure_url,
-      publicId: selectedImage.public_id,
-      thumbnailUrl: selectedImage.secure_url.replace('/upload/', '/upload/w_400,h_300,c_fill/'),
-      dimensions: {
-        width: selectedImage.width,
-        height: selectedImage.height
-      },
-      fileSize: selectedImage.bytes,
-      format: selectedImage.format,
-      title: selectedImage.display_name || 'Untitled Photo'
-    }))
   }
 
   return (
@@ -206,7 +265,7 @@ const UploadForm = () => {
             Upload New <span className="text-gradient">Photo</span>
           </h1>
           <p className="text-white/70 max-w-2xl mx-auto">
-            Share your beautiful moments with the world. Upload high-quality images and add details to make them shine.
+            Share your beautiful moments. Add a name and location to remember where each photo was taken.
           </p>
         </motion.div>
       </div>
@@ -225,97 +284,94 @@ const UploadForm = () => {
           </h2>
 
           {uploadedImages.length === 0 ? (
-            <CldUploadWidget
-              uploadPreset="unsigned_preset"
-              options={{
-                multiple: true,
-                maxFiles: 5,
-                resourceType: 'image',
-                folder: 'felix-gallery',
-                transformation: [
-                  { quality: 'auto' },
-                  { fetch_format: 'auto' }
-                ]
-              }}
-              onUpload={handleUploadSuccess}
-              onError={handleUploadError}
+            <motion.div
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              onClick={() => fileInputRef.current?.click()}
+              className="border-2 border-dashed border-white/30 rounded-2xl p-12 text-center cursor-pointer hover:border-primary-400 hover:bg-white/5 transition-all duration-300"
             >
-              {({ open }) => (
-                <motion.div
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  onClick={() => open()}
-                  className="border-2 border-dashed border-white/30 rounded-2xl p-12 text-center cursor-pointer hover:border-primary-400 hover:bg-white/5 transition-all duration-300"
-                >
-                  <FileImage className="w-16 h-16 text-white/40 mx-auto mb-4" />
-                  <h3 className="text-xl font-semibold text-white mb-2">
-                    Choose Images to Upload
-                  </h3>
-                  <p className="text-white/60 mb-4">
-                    Drag and drop your images here, or click to browse
-                  </p>
-                  <div className="text-sm text-white/50">
-                    Supports: JPG, PNG, GIF, WebP • Max 10MB per file
-                  </div>
-                </motion.div>
-              )}
-            </CldUploadWidget>
+              <FileImage className="w-16 h-16 text-white/40 mx-auto mb-4" />
+              <h3 className="text-xl font-semibold text-white mb-2">
+                Choose Images to Upload
+              </h3>
+              <p className="text-white/60 mb-4">
+                Drag and drop your images here, or click to browse
+              </p>
+              <div className="text-sm text-white/50">
+                Supports: JPG, PNG, GIF, WebP • Max 10MB per file
+              </div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={handleFileSelect}
+                className="hidden"
+              />
+            </motion.div>
           ) : (
             <div className="space-y-6">
               {/* Uploaded Images Preview */}
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                 {uploadedImages.map((image, index) => (
                   <motion.div
-                    key={image.public_id}
+                    key={index}
                     initial={{ opacity: 0, scale: 0.8 }}
                     animate={{ opacity: 1, scale: 1 }}
                     transition={{ duration: 0.3, delay: index * 0.1 }}
                     whileHover={{ scale: 1.05 }}
-                    onClick={() => selectImage(index)}
-                    className={`relative cursor-pointer rounded-lg overflow-hidden ${
+                    className={`relative cursor-pointer rounded-lg overflow-hidden group ${
                       currentImageIndex === index ? 'ring-2 ring-primary-500' : ''
                     }`}
+                    onClick={() => selectImage(index)}
                   >
-                    <Image
-                      src={image.secure_url}
-                      alt="Uploaded image"
-                      width={200}
-                      height={150}
-                      className="w-full h-32 object-cover"
-                    />
-                    {currentImageIndex === index && (
-                      <div className="absolute inset-0 bg-primary-500/20 flex items-center justify-center">
-                        <CheckCircle className="w-6 h-6 text-primary-400" />
-                      </div>
-                    )}
+                    <div className="relative w-full h-32">
+                      <Image
+                        src={image.preview}
+                        alt={`Uploaded image ${index + 1}`}
+                        fill
+                        className="object-cover"
+                        unoptimized
+                      />
+                      {currentImageIndex === index && (
+                        <div className="absolute inset-0 bg-primary-500/20 flex items-center justify-center">
+                          <CheckCircle className="w-6 h-6 text-primary-400" />
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          removeImage(index)
+                        }}
+                        className="absolute top-2 right-2 w-6 h-6 bg-red-500/80 hover:bg-red-500 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                      >
+                        <X className="w-4 h-4 text-white" />
+                      </button>
+                    </div>
+                    <p className="text-xs text-white/70 mt-1 truncate px-1">{image.name}</p>
                   </motion.div>
                 ))}
               </div>
 
               {/* Add more images button */}
-              <CldUploadWidget
-                uploadPreset="unsigned_preset"
-                options={{
-                  multiple: true,
-                  maxFiles: 5 - uploadedImages.length,
-                  resourceType: 'image',
-                  folder: 'felix-gallery'
-                }}
-                onUpload={handleUploadSuccess}
-                onError={handleUploadError}
+              <motion.button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                className="w-full p-4 border border-dashed border-white/30 rounded-lg text-white/70 hover:text-white hover:border-primary-400 transition-colors duration-200"
               >
-                {({ open }) => (
-                  <motion.button
-                    type="button"
-                    onClick={() => open()}
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                    className="w-full p-4 border border-dashed border-white/30 rounded-lg text-white/70 hover:text-white hover:border-primary-400 transition-colors duration-200"
-                  >
-                    + Add More Images ({uploadedImages.length}/5)
-                  </motion.button>
-                )}
-              </CldUploadWidget>
+                + Add More Images ({uploadedImages.length}/10)
+              </motion.button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={handleFileSelect}
+                className="hidden"
+              />
             </div>
           )}
         </motion.div>
@@ -330,60 +386,61 @@ const UploadForm = () => {
               transition={{ duration: 0.5 }}
               className="card p-8"
             >
-              <h2 className="text-xl font-semibold text-white mb-6">
-                Photo Details
+              <h2 className="text-xl font-semibold text-white mb-6 flex items-center">
+                <FileText className="w-5 h-5 mr-2" />
+                Photo Details & Location
               </h2>
 
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                {/* Left Column */}
-                <div className="space-y-6">
-                  {/* Title */}
-                  <div>
-                    <label className="block text-white font-medium mb-2">
-                      Title *
-                    </label>
-                    <input
-                      type="text"
-                      value={formData.title}
-                      onChange={(e) => handleInputChange('title', e.target.value)}
-                      className="input-field"
-                      placeholder="Enter photo title"
-                      required
-                    />
-                  </div>
-
-                  {/* Description */}
-                  <div>
-                    <label className="block text-white font-medium mb-2">
-                      Description
-                    </label>
-                    <textarea
-                      value={formData.description}
-                      onChange={(e) => handleInputChange('description', e.target.value)}
-                      rows={4}
-                      className="input-field resize-none"
-                      placeholder="Tell the story behind this photo..."
-                    />
-                  </div>
-
-                  {/* Location */}
-                  <div>
-                    <label className="block text-white font-medium mb-2 flex items-center">
-                      <MapPin className="w-4 h-4 mr-1" />
-                      Location
-                    </label>
-                    <input
-                      type="text"
-                      value={formData.location}
-                      onChange={(e) => handleInputChange('location', e.target.value)}
-                      className="input-field"
-                      placeholder="Where was this photo taken?"
-                    />
-                  </div>
+              <div className="space-y-6">
+                {/* Title - Prominent */}
+                <div>
+                  <label className="block text-white font-semibold mb-2 text-lg">
+                    Photo Name / Title *
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.title}
+                    onChange={(e) => handleInputChange('title', e.target.value)}
+                    className="input-field text-lg"
+                    placeholder="Give your photo a memorable name..."
+                    required
+                  />
+                  <p className="text-white/50 text-sm mt-1">This will help you remember this photo in the future</p>
                 </div>
 
-                {/* Right Column */}
-                <div className="space-y-6">
+                {/* Location - Enhanced */}
+                <div>
+                  <label className="block text-white font-semibold mb-2 text-lg flex items-center">
+                    <MapPin className="w-5 h-5 mr-2 text-primary-400" />
+                    Where was this photo taken? *
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.location}
+                    onChange={(e) => handleInputChange('location', e.target.value)}
+                    className="input-field text-lg"
+                    placeholder="e.g., Nairobi, Kenya | Times Square, New York | Beach at Mombasa..."
+                    required
+                  />
+                  <p className="text-white/50 text-sm mt-1">Add the location so you can remember where this was taken</p>
+                </div>
+
+                {/* Description - Enhanced */}
+                <div>
+                  <label className="block text-white font-semibold mb-2 text-lg">
+                    Description / Story
+                  </label>
+                  <textarea
+                    value={formData.description}
+                    onChange={(e) => handleInputChange('description', e.target.value)}
+                    rows={5}
+                    className="input-field resize-none text-base"
+                    placeholder="Tell the story behind this photo... What was happening? Who was there? What made this moment special?"
+                  />
+                  <p className="text-white/50 text-sm mt-1">Add details to help you remember this moment</p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {/* Date Taken */}
                   <div>
                     <label className="block text-white font-medium mb-2 flex items-center">
@@ -427,7 +484,7 @@ const UploadForm = () => {
                     {/* Tag List */}
                     {formData.tags.length > 0 && (
                       <div className="flex flex-wrap gap-2">
-                        {formData.tags.map((tag, index) => (
+                        {formData.tags.map((tag) => (
                           <motion.span
                             key={tag}
                             initial={{ opacity: 0, scale: 0.8 }}
@@ -447,21 +504,46 @@ const UploadForm = () => {
                       </div>
                     )}
                   </div>
+                </div>
 
-                  {/* Image Info */}
+                {/* Image Info */}
+                {uploadedImages[currentImageIndex] && (
                   <div className="p-4 bg-white/5 rounded-lg">
-                    <h4 className="text-white font-medium mb-2">Image Information</h4>
+                    <h4 className="text-white font-medium mb-2">Current Image Information</h4>
                     <div className="space-y-1 text-sm text-white/70">
-                      <div>Dimensions: {formData.dimensions.width} × {formData.dimensions.height}</div>
-                      <div>Size: {(formData.fileSize / 1024 / 1024).toFixed(2)} MB</div>
-                      <div>Format: {formData.format?.toUpperCase()}</div>
+                      <div>File: {uploadedImages[currentImageIndex].name}</div>
+                      <div>Size: {(uploadedImages[currentImageIndex].size / 1024 / 1024).toFixed(2)} MB</div>
+                      <div>Type: {uploadedImages[currentImageIndex].type}</div>
+                      <div>Total Images: {uploadedImages.length}</div>
                     </div>
                   </div>
-                </div>
+                )}
               </div>
             </motion.div>
           )}
         </AnimatePresence>
+
+        {/* Upload Progress */}
+        {saving && uploadProgress > 0 && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="card p-6"
+          >
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-white font-medium">Uploading...</span>
+              <span className="text-white/70 text-sm">{Math.round(uploadProgress)}%</span>
+            </div>
+            <div className="w-full bg-white/10 rounded-full h-2">
+              <motion.div
+                className="bg-gradient-to-r from-blue-500 to-purple-500 h-2 rounded-full"
+                initial={{ width: 0 }}
+                animate={{ width: `${uploadProgress}%` }}
+                transition={{ duration: 0.3 }}
+              />
+            </div>
+          </motion.div>
+        )}
 
         {/* Error/Success Messages */}
         <AnimatePresence>
@@ -470,7 +552,7 @@ const UploadForm = () => {
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
-              className="p-4 bg-red-500/20 border border-red-500/30 rounded-lg flex items-center space-x-2 text-red-300"
+              className="p-4 bg-red-500/20 border-2 border-red-500/50 rounded-lg flex items-center space-x-2 text-red-300"
             >
               <AlertCircle className="w-5 h-5" />
               <span>{error}</span>
@@ -482,7 +564,7 @@ const UploadForm = () => {
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
-              className="p-4 bg-green-500/20 border border-green-500/30 rounded-lg flex items-center space-x-2 text-green-300"
+              className="p-4 bg-green-500/20 border-2 border-green-500/50 rounded-lg flex items-center space-x-2 text-green-300"
             >
               <CheckCircle className="w-5 h-5" />
               <span>{success}</span>
@@ -514,15 +596,20 @@ const UploadForm = () => {
                 type="submit"
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
-                disabled={saving || !formData.title.trim()}
+                disabled={saving || !formData.title.trim() || !formData.location.trim()}
                 className="btn-primary flex items-center space-x-2"
               >
                 {saving ? (
-                  <Loader2 className="w-5 h-5 animate-spin" />
+                  <>
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <span>Uploading...</span>
+                  </>
                 ) : (
-                  <Upload className="w-5 h-5" />
+                  <>
+                    <Upload className="w-5 h-5" />
+                    <span>Upload {uploadedImages.length} Photo{uploadedImages.length > 1 ? 's' : ''}</span>
+                  </>
                 )}
-                <span>{saving ? 'Saving...' : 'Save Photo'}</span>
               </motion.button>
             </motion.div>
           )}
@@ -533,3 +620,4 @@ const UploadForm = () => {
 }
 
 export default UploadForm
+

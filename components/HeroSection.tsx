@@ -3,13 +3,18 @@
 import { motion } from 'framer-motion'
 import { useSession } from 'next-auth/react'
 import Link from 'next/link'
-import { Camera, Upload, ArrowDown, Sparkles } from 'lucide-react'
+import { Camera, Upload, ArrowDown, Sparkles, Star, Zap } from 'lucide-react'
+import AnimatedText from './AnimatedText'
+import HeroBackgroundSlideshow from './HeroBackgroundSlideshow'
 
 const HeroSection = () => {
   const { data: session } = useSession()
 
   return (
     <section className="relative min-h-[90vh] flex items-center justify-center overflow-hidden">
+      {/* Dynamic Background Slideshow */}
+      <HeroBackgroundSlideshow />
+      
       {/* Animated elements */}
       <div className="absolute inset-0 pointer-events-none">
         <motion.div
@@ -52,9 +57,21 @@ const HeroSection = () => {
             transition={{ duration: 1, delay: 0.2 }}
             className="relative mb-6"
           >
-            <h1 className="text-4xl md:text-6xl lg:text-7xl font-display font-bold text-white mb-4 leading-tight">
-              <span className="block">Capturing</span>
-              <span className="text-gradient">Life's Moments</span>
+            <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl xl:text-7xl font-display font-bold text-white mb-4 leading-tight drop-shadow-2xl">
+              <span className="block animate-text-wave text-shadow-lg">Capturing</span>
+              <AnimatedText 
+                texts={[
+                  "Life's Moments",
+                  "Beautiful Memories", 
+                  "Stunning Photography",
+                  "Precious Times",
+                  "Amazing Stories"
+                ]}
+                className="text-gradient animate-text-glow text-shadow-lg"
+                speed={150}
+                deleteSpeed={100}
+                pauseTime={2000}
+              />
             </h1>
             
             {/* Decorative sparkles */}
@@ -79,7 +96,7 @@ const HeroSection = () => {
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 0.4 }}
-            className="text-lg md:text-xl lg:text-2xl text-white/80 mb-8 max-w-2xl mx-auto font-light leading-relaxed"
+            className="text-base sm:text-lg md:text-xl lg:text-2xl text-white/90 mb-8 max-w-2xl mx-auto font-light leading-relaxed drop-shadow-lg backdrop-blur-sm bg-black/20 px-4 py-2 rounded-lg"
           >
             A stunning gallery where every photograph tells a story and every story deserves to be beautifully presented.
           </motion.p>
@@ -89,21 +106,21 @@ const HeroSection = () => {
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 0.6 }}
-            className="flex justify-center items-center space-x-8 mb-10 text-sm md:text-base"
+            className="flex flex-col sm:flex-row justify-center items-center space-y-4 sm:space-y-0 sm:space-x-6 lg:space-x-8 mb-10 text-sm md:text-base backdrop-blur-sm bg-black/20 px-6 py-4 rounded-xl"
           >
             <div className="text-center">
-              <div className="text-2xl md:text-3xl font-bold text-white">250+</div>
-              <div className="text-white/60">Photos</div>
+              <div className="text-xl sm:text-2xl md:text-3xl font-bold text-white drop-shadow-lg">250+</div>
+              <div className="text-white/80">Photos</div>
             </div>
-            <div className="w-px h-12 bg-white/20" />
+            <div className="hidden sm:block w-px h-12 bg-white/20" />
             <div className="text-center">
-              <div className="text-2xl md:text-3xl font-bold text-white">12</div>
-              <div className="text-white/60">Collections</div>
+              <div className="text-xl sm:text-2xl md:text-3xl font-bold text-white drop-shadow-lg">12</div>
+              <div className="text-white/80">Collections</div>
             </div>
-            <div className="w-px h-12 bg-white/20" />
+            <div className="hidden sm:block w-px h-12 bg-white/20" />
             <div className="text-center">
-              <div className="text-2xl md:text-3xl font-bold text-white">2K+</div>
-              <div className="text-white/60">Views</div>
+              <div className="text-xl sm:text-2xl md:text-3xl font-bold text-white drop-shadow-lg">2K+</div>
+              <div className="text-white/80">Views</div>
             </div>
           </motion.div>
 
@@ -112,7 +129,7 @@ const HeroSection = () => {
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 0.8 }}
-            className="flex flex-col sm:flex-row gap-4 justify-center items-center mb-12"
+            className="flex flex-col sm:flex-row gap-4 justify-center items-center mb-12 px-4"
           >
             {session ? (
               <>

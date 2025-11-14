@@ -1,25 +1,42 @@
+'use client'
+
 import { Suspense } from 'react'
-import { getServerSession } from 'next-auth'
-import { redirect } from 'next/navigation'
+import { useSession } from 'next-auth/react'
+import { useRouter } from 'next/navigation'
+import { useEffect } from 'react'
+import PageTemplate from '../../components/PageTemplate'
 import UploadForm from '../../components/UploadForm'
 import LoadingSpinner from '../../components/LoadingSpinner'
 
-export default async function UploadPage() {
-  const session = await getServerSession()
+export default function UploadPage() {
+  const { data: session, status } = useSession()
+  const router = useRouter()
 
-  if (!session) {
-    redirect('/login')
+  useEffect(() => {
+    if (status === 'unauthenticated' || (session && session.user?.role !== 'admin')) {
+      router.push('/login')
+    }
+  }, [session, status, router])
+
+  if (status === 'loading') {
+    return <LoadingSpinner text="Loading upload form..." />
+  }
+
+  if (!session || session.user?.role !== 'admin') {
+    return null
   }
 
   return (
-    <div className="min-h-screen py-12">
-      <div className="container mx-auto px-4">
-        <div className="max-w-4xl mx-auto">
-          <Suspense fallback={<LoadingSpinner text="Loading upload form..." />}>
-            <UploadForm />
-          </Suspense>
-        </div>
+    <PageTemplate
+      title="Upload Photos"
+      subtitle="Share your beautiful moments with the world"
+      backgroundImage="/images/download (9).jpeg"
+    >
+      <div className="max-w-4xl mx-auto">
+        <Suspense fallback={<LoadingSpinner text="Loading upload form..." />}>
+          <UploadForm />
+        </Suspense>
       </div>
-    </div>
+    </PageTemplate>
   )
 }
